@@ -1,0 +1,41 @@
+Package: boundarygap
+Type: Package
+Title: Boundary Line Analysis for Yield Gap Studies
+Version: 0.1.0
+Authors@R: c(
+    person("Abolfazl", "Derakhshan", email = "derakhshanabolfazl01@gmail.com", role = c("aut", "cph")),
+    person("Elham", "Elahifard", email = "e.elahifard@asnrukh.ac.ir", role = c("aut", "cre")),
+    person("Aghajan", "Bahadori", role = "ctb"),
+    person("Shaaban", "Zarei", role = "ctb"),
+    person("Hossein", "Norouzi", role = "ctb"))
+Description: A complete, reproducible pipeline for boundary line analysis (BLA) of
+    field-survey yield data, following Webb (1972) <doi:10.1080/00221589.1972.11514472>,
+    Hajjarpoor et al. (2018) <doi:10.1016/j.fcr.2018.06.003> and the review of
+    Kamkar et al. (2025) <doi:10.1016/j.agsy.2025.104392>: validation and preprocessing, outlier flagging,
+    predictor screening, binning, several boundary-point selection strategies
+    (bin maxima, bin quantiles, upper hull, moving-window maxima, quantile
+    regression and linear-programming envelopes), constrained continuous
+    piecewise-linear boundary functions (linear, two-segment and three-segment
+    forms), pipeline-level cross-validation and bootstrap uncertainty, potential
+    yield by Liebig's law of the minimum, explained and unexplained yield gaps,
+    attribution to limiting factors, and publication-quality graphics.
+License: GPL (>= 3)
+Encoding: UTF-8
+LazyData: true
+Depends: R (>= 4.0.0)
+Imports: ggplot2 (>= 3.4.0), quantreg, splines, stats, utils, parallel,
+        grDevices, tools
+Suggests: testthat (>= 3.0.0), knitr, rmarkdown, generics
+VignetteBuilder: knitr
+Config/testthat/edition: 3
+Config/roxygen2/version: 8.1.0
+NeedsCompilation: no
+Packaged: 2026-12-02 04:35:41 UTC; a.derakhshan
+Author: Abolfazl Derakhshan [aut, cph],
+  Elham Elahifard [aut, cre],
+  Aghajan Bahadori [ctb],
+  Shaaban Zarei [ctb],
+  Hossein Norouzi [ctb]
+Maintainer: Elham Elahifard <e.elahifard@asnrukh.ac.ir>
+Repository: CRAN
+Date/Publication: 2026-12-31 15:50:02 UTC

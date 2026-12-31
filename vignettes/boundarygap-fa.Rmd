@@ -1,0 +1,200 @@
+---
+title: "boundarygap in Persian"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{boundarygap in Persian}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+<style>
+body { direction: rtl; text-align: right; font-family: Vazirmatn, Tahoma, 'Noto Sans Arabic', Arial, sans-serif; }
+pre, code, table, .sourceCode, img { direction: ltr; text-align: left; }
+</style>
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7, fig.height = 4.6, dpi = 90)
+library(boundarygap)
+```
+
+# تحلیل خط مرزی خلا عملکرد با بسته boundarygap
+
+## ایده
+
+تحلیل خط مرزی (BLA) برای هر متغیر مدیریتی، بیشترین عملکردی را که کشاورزان در هر سطح از آن متغیر به دست آورده‌اند برآورد می‌کند.
+لبهٔ بالایی ابر نقاط «مرز» است و رکوردهای زیر آن تحت تأثیر عوامل دیگرند. بسته همهٔ مراحل را پیاده می‌کند: آماده‌سازی داده، انتخاب نقاط مرزی،
+توابع مرزی با قید شکل، انتخاب مدل با اعتبارسنجی متقاطع، عدم‌قطعیت بوت‌استرپ و تجزیهٔ خلا عملکرد.
+
+## داده
+
+مثال‌ها از یک پیمایش شبیه‌سازی‌شده با مرزهای واقعیِ معلوم استفاده می‌کنند.
+
+```{r data}
+d <- bg_simulate(500, seed = 1)
+head(d)
+bg_validate(d, "yield", c("nitrogen", "irrigations", "sowing_delay"), id = "farm_id", year = "year")
+```
+
+## تحلیل
+
+تابع `bg_analysis()` کل مسیر را برای چند متغیر اجرا می‌کند. نخستین عضو `methods` روش اصلی انتخاب مرز است.
+
+```{r analysis, results = "hide"}
+a <- bg_analysis(
+  d, "yield", c("nitrogen", "irrigations", "sowing_delay"),
+  methods = c("quantile_95", "max"),
+  models = c("constant", "linear", "increasing_constant", "three_segment"),
+  screening = FALSE,
+  cv = list(k = 3, repeats = 1),   # small settings to keep the vignette fast
+  boot = list(B = 30),
+  verbose = FALSE
+)
+```
+
+```{r summary}
+summary(a)
+```
+
+```{r factor}
+plot_factor(a, "nitrogen")
+```
+
+مقایسهٔ همهٔ شکل‌های کاندید برای یک متغیر، و نمرهٔ اعتبارسنجی همهٔ متغیرها:
+
+```{r models}
+plot_models(a, "sowing_delay")
+plot_cv(a)
+```
+
+## بازه‌های بهینه و سطح عملکرد از دست‌رفته
+
+```{r ranges}
+r <- bg_optimal_ranges(a)
+r$table[, c("factor", "type", "opt_lower", "opt_upper", "pct_below", "pct_within", "pct_above")]
+plot_ranges(r)
+plot_lost_area(a)
+```
+
+## خلا عملکرد
+
+مرزهایی که برای هر متغیر جداگانه برازش می‌شوند به بیشینه‌های متفاوتی می‌رسند. تابع `bg_ceiling()` آن‌ها را به یک سقف مشترک `Yp` مقیاس می‌دهد
+و سازگاری‌شان را می‌آزماید. خلا هر رکورد به بخش توضیح‌داده‌شده (ناشی از متغیرهای اندازه‌گیری‌شده) و توضیح‌داده‌نشده تقسیم می‌شود و بخش توضیح‌داده‌شده
+با مقادیر شاپلی بین متغیرها تقسیم می‌شود، به‌طوری که سهم‌ها دقیقاً جمع می‌شوند.
+
+```{r gap}
+g <- bg_gap(a, by = "zone")
+g$summary[, c("group", "Yp", "actual_pct", "unexplained_pct", "explained_pct")]
+plot_gap(g)
+plot_attribution(g)
+bg_ceiling(a)
+```
+
+خلاهای هر متغیر به‌تنهایی همپوشان‌اند و جمع‌پذیر نیستند؛ با نام `standalone_gap` گزارش می‌شوند. حساسیت نتیجه به انتخاب سقف آشکار است:
+
+```{r sens}
+bg_gap_sensitivity(a)
+```
+
+## سناریوها
+
+```{r scenario}
+sc <- bg_scenario(a)
+sc$summary[, c("factor", "pct_farms_benefit", "mean_expected_gain")]
+plot_scenario(sc)
+```
+
+## دادهٔ نمونه
+
+بسته دو مجموعه داده دارد.
+
+* `sugarcane`: زیرمجموعه‌ای از پیمایش مزرعه‌ای دو فصل (۶ متغیر توضیحی، فصل، نوع کشت و عملکرد؛ ۷۳۲ مزرعه).
+* `sugarcane_sim`: مجموعه دادهٔ **شبیه‌سازی‌شده** از عناصر خاک و عملکرد (۱۵۰۰ مزرعه). مقادیر آن مشاهدهٔ مزرعه‌ای نیستند و نتایجش فقط روند کار را نشان می‌دهند.
+
+### پیمایش مزرعه‌ای: نیشکر کشت اول، ۲۰۲۲–۲۰۲۳
+
+عملکرد قابل‌دستیابی در کشت اول و راتون و در دو فصل متفاوت است؛ پس اینجا یک فصل و یک نوع کشت تحلیل می‌شود. برای تحلیل همهٔ طبقات یکجا از `bg_by_year()` استفاده کنید.
+
+```{r real-data}
+data(sugarcane)
+table(sugarcane$Season, sugarcane$Crop_type)
+plant <- subset(sugarcane, Season == "2022-2023" & Crop_type == "Plant Cane")
+vars <- c("crop_cycle_days", "max_LAI", "irrigation_interval",
+          "sesamia_bored_internodes_percent", "cogongrass_infested_m2", "leaf_N_at_grand_growth")
+```
+
+```{r real-analysis, results = "hide"}
+ra <- bg_analysis(
+  plant, "Yield", vars,
+  methods = "quantile_95",
+  models = c("constant", "linear", "increasing_constant", "constant_decreasing"),
+  screening = FALSE,
+  min_points = 6,
+  cv = list(k = 3, repeats = 1),   # small settings to keep the vignette fast
+  boot = list(B = 20),
+  verbose = FALSE
+)
+```
+
+```{r real-results}
+summary(ra)
+plot_factor(ra, "sesamia_bored_internodes_percent")
+bg_gap(ra)$summary[, c("Yp", "actual_pct", "unexplained_pct", "explained_pct")]
+```
+
+### دادهٔ شبیه‌سازی‌شدهٔ خاک
+
+```{r sim-data}
+data(sugarcane_sim)
+sim <- sugarcane_sim
+str(sim)
+```
+
+```{r sim-analysis, results = "hide"}
+sa <- bg_analysis(
+  sim, "Sugarcane_Yield_t_ha",
+  c("Soil_Available_P_mg_kg", "Soil_Available_K_mg_kg", "Soil_Available_N_mg_kg"),
+  methods = "quantile_95",
+  models = c("constant", "linear", "increasing_constant", "increasing_decreasing"),
+  screening = FALSE,
+  cv = list(k = 3, repeats = 1),
+  boot = list(B = 20),
+  verbose = FALSE
+)
+```
+
+```{r sim-results}
+summary(sa)
+plot_factor(sa, "Soil_Available_K_mg_kg")
+```
+
+## چند فصل و چند طبقه
+
+مرزها در هر فصل (و هر طبقه) جداگانه برازش می‌شوند و روند خلا در زمان دنبال می‌شود. مزرعه‌ای که در چند فصل بررسی شده هرگز در یک برازش ترکیب نمی‌شود.
+
+```{r seasons, eval = FALSE}
+d2 <- bg_stack_years(`2021` = survey_2021, `2022` = survey_2022)
+s <- bg_by_year(d2, "year", strata = "crop_type", response = "yield",
+                predictors = c("nitrogen", "irrigations"))
+tr <- bg_gap_trend(s)
+plot_gap_trend(tr)
+bg_compare_potential(s, reference = c(170, 180))   # external reference potential
+```
+
+اگر یک مزرعه در چند فصل (یا چند ردیف) تکرار شده است، ستون مزرعه را در `cluster` بدهید: بوت‌استرپ کل مزرعه‌ها را بازنمونه‌گیری می‌کند و اعتبارسنجی متقاطع هر مزرعه را در یک بخش نگه می‌دارد؛ بنابراین مشاهده‌های تکراری بازه‌ها را بیش‌ازحد باریک نمی‌کنند.
+
+```{r cluster, eval = FALSE}
+a <- bg_analysis(pooled, "yield", c("nitrogen", "irrigations"), cluster = "field_id")
+```
+
+## گزارش
+
+```{r report, eval = FALSE}
+bg_report(a, "report.html")                  # English
+bg_report(a, "report_fa.html", lang = "fa")  # Persian, right-to-left
+```
+
+## منابع
+
+* Webb, R. A. (1972). Use of the boundary line in the analysis of biological data. *Journal of Horticultural Science* 47, 309-319.
+* Hajjarpoor, A. et al. (2018). Using boundary line analysis to assess the on-farm crop yield gap of wheat. *Field Crops Research* 225, 64-73.
+* Kamkar, B. et al. (2025). Comprehensive insights into modeling yield gap in agroecosystems. *Agricultural Systems* 228, 104392.

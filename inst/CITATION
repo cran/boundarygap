@@ -1,0 +1,20 @@
+year <- if (is.null(meta$Date)) format(Sys.Date(), "%Y") else substr(meta$Date, 1, 4)
+
+bibentry(
+  bibtype = "Manual",
+  title = "boundarygap: Boundary Line Analysis for Yield Gap Studies",
+  author = c(
+    person("Abolfazl", "Derakhshan"),
+    person("Elham", "Elahifard"),
+    person("Aghajan", "Bahadori"),
+    person("Shaaban", "Zarei"),
+    person("Hossein", "Norouzi")
+  ),
+  year = year,
+  note = paste("R package version", meta$Version),
+  textVersion = paste0(
+    "Derakhshan A, Elahifard E, Bahadori A, Zarei S, Norouzi H (", year,
+    "). boundarygap: Boundary Line Analysis for Yield Gap Studies. R package version ",
+    meta$Version, "."
+  )
+)

@@ -1,0 +1,214 @@
+---
+title: "Boundary line analysis of yield gaps with boundarygap"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Boundary line analysis of yield gaps with boundarygap}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7, fig.height = 4.6, dpi = 90)
+library(boundarygap)
+```
+
+## Idea
+
+Boundary line analysis (BLA) estimates, for each management variable, the
+highest yield that farmers reach at each level of that variable. The upper edge
+of the scatter is the *boundary*; records below it are limited by other
+factors. `boundarygap` implements the full protocol: data preparation, boundary
+point selection, shape-constrained boundary functions, cross-validated model
+choice, bootstrap uncertainty and the yield-gap decomposition.
+
+## Data
+
+The examples use a simulated farm survey whose true boundaries are known.
+
+```{r data}
+d <- bg_simulate(500, seed = 1)
+head(d)
+bg_validate(d, "yield", c("nitrogen", "irrigations", "sowing_delay"), id = "farm_id", year = "year")
+```
+
+## Analysis
+
+`bg_analysis()` runs the whole pipeline for several variables. The first entry
+of `methods` is the primary boundary method.
+
+```{r analysis, results = "hide"}
+a <- bg_analysis(
+  d, "yield", c("nitrogen", "irrigations", "sowing_delay"),
+  methods = c("quantile_95", "max"),
+  models = c("constant", "linear", "increasing_constant", "three_segment"),
+  screening = FALSE,
+  cv = list(k = 3, repeats = 1),   # small settings to keep the vignette fast
+  boot = list(B = 30),
+  verbose = FALSE
+)
+```
+
+```{r summary}
+summary(a)
+```
+
+```{r factor}
+plot_factor(a, "nitrogen")
+```
+
+All candidate shapes can be compared for one variable, and the cross-validated
+scores of all variables at once:
+
+```{r models}
+plot_models(a, "sowing_delay")
+plot_cv(a)
+```
+
+## Optimal ranges and lost yield area
+
+```{r ranges}
+r <- bg_optimal_ranges(a)
+r$table[, c("factor", "type", "opt_lower", "opt_upper", "pct_below", "pct_within", "pct_above")]
+plot_ranges(r)
+plot_lost_area(a)
+```
+
+## Yield gap
+
+Boundaries fitted one variable at a time reach different maxima. `bg_ceiling()`
+rescales them to a common ceiling `Yp` and tests whether they are compatible.
+The gap of every record is then split into an explained part (caused by the
+measured variables) and an unexplained part, and the explained part is shared
+among variables with Shapley values, so that all shares add up exactly.
+
+```{r gap}
+g <- bg_gap(a, by = "zone")
+g$summary[, c("group", "Yp", "actual_pct", "unexplained_pct", "explained_pct")]
+plot_gap(g)
+plot_attribution(g)
+bg_ceiling(a)
+```
+
+Gaps computed for each variable on its own overlap and are not additive; they
+are reported as `standalone_gap`. The sensitivity of the result to the choice
+of ceiling is explicit:
+
+```{r sens}
+bg_gap_sensitivity(a)
+```
+
+## Scenarios
+
+```{r scenario}
+sc <- bg_scenario(a)
+sc$summary[, c("factor", "pct_farms_benefit", "mean_expected_gain")]
+plot_scenario(sc)
+```
+
+## Example data sets
+
+The package ships two data sets.
+
+* `sugarcane`: a subset of a two-season field survey (6 explanatory variables,
+  season, crop type and yield; 732 fields).
+* `sugarcane_sim`: a **simulated** data set of soil nutrients and yield (1500
+  fields). The values are not field observations, so results from it only
+  illustrate the workflow.
+
+### Field survey: plant cane, 2022-2023
+
+Plant cane and ratoon fields, and the two seasons, have different attainable
+yields, so one season and one crop type are analysed here. Use
+`bg_by_year()` to analyse all strata at once.
+
+```{r real-data}
+data(sugarcane)
+table(sugarcane$Season, sugarcane$Crop_type)
+plant <- subset(sugarcane, Season == "2022-2023" & Crop_type == "Plant Cane")
+vars <- c("crop_cycle_days", "max_LAI", "irrigation_interval",
+          "sesamia_bored_internodes_percent", "cogongrass_infested_m2", "leaf_N_at_grand_growth")
+```
+
+```{r real-analysis, results = "hide"}
+ra <- bg_analysis(
+  plant, "Yield", vars,
+  methods = "quantile_95",
+  models = c("constant", "linear", "increasing_constant", "constant_decreasing"),
+  screening = FALSE,
+  min_points = 6,
+  cv = list(k = 3, repeats = 1),   # small settings to keep the vignette fast
+  boot = list(B = 20),
+  verbose = FALSE
+)
+```
+
+```{r real-results}
+summary(ra)
+plot_factor(ra, "sesamia_bored_internodes_percent")
+bg_gap(ra)$summary[, c("Yp", "actual_pct", "unexplained_pct", "explained_pct")]
+```
+
+### Simulated soil data
+
+```{r sim-data}
+data(sugarcane_sim)
+sim <- sugarcane_sim
+str(sim)
+```
+
+```{r sim-analysis, results = "hide"}
+sa <- bg_analysis(
+  sim, "Sugarcane_Yield_t_ha",
+  c("Soil_Available_P_mg_kg", "Soil_Available_K_mg_kg", "Soil_Available_N_mg_kg"),
+  methods = "quantile_95",
+  models = c("constant", "linear", "increasing_constant", "increasing_decreasing"),
+  screening = FALSE,
+  cv = list(k = 3, repeats = 1),
+  boot = list(B = 20),
+  verbose = FALSE
+)
+```
+
+```{r sim-results}
+summary(sa)
+plot_factor(sa, "Soil_Available_K_mg_kg")
+```
+
+## Several seasons and strata
+
+Fit boundaries within each season (and stratum) and follow the gap over time.
+Fields surveyed in several seasons are never mixed inside one fit.
+
+```{r seasons, eval = FALSE}
+d2 <- bg_stack_years(`2021` = survey_2021, `2022` = survey_2022)
+s <- bg_by_year(d2, "year", strata = "crop_type", response = "yield",
+                predictors = c("nitrogen", "irrigations"))
+tr <- bg_gap_trend(s)
+plot_gap_trend(tr)
+bg_compare_potential(s, reference = c(170, 180))   # external reference potential
+```
+
+When the same field appears in several seasons (or several rows), name the field
+column in `cluster`: the bootstrap then resamples whole fields and the
+cross-validation keeps every field in one fold, so repeated observations do not
+make the intervals too narrow.
+
+```{r cluster, eval = FALSE}
+a <- bg_analysis(pooled, "yield", c("nitrogen", "irrigations"), cluster = "field_id")
+```
+
+## Report
+
+```{r report, eval = FALSE}
+bg_report(a, "report.html")                  # English
+bg_report(a, "report_fa.html", lang = "fa")  # Persian, right-to-left
+```
+
+## References
+
+* Webb, R. A. (1972). Use of the boundary line in the analysis of biological data.
+  *Journal of Horticultural Science* 47, 309-319.
+* Hajjarpoor, A. et al. (2018). Using boundary line analysis to assess the
+  on-farm crop yield gap of wheat. *Field Crops Research* 225, 64-73.
+* Kamkar, B. et al. (2025). Comprehensive insights into modeling yield gap in
+  agroecosystems. *Agricultural Systems* 228, 104392.
